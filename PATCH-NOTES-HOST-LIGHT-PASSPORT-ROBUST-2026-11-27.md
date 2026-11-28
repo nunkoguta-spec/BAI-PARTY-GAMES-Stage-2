@@ -1,0 +1,6 @@
+# Dashboard host, pencahayaan, Reisepass, ketahanan — 2026-11-27
+
+1. Dashboard host: otomatis menyingkir ke minibar (pojok kiri bawah, tombol BUKA) 3,2 detik setelah game mulai, kembali terbuka saat game selesai. Bisa dibuka manual; tidak dipaksa menutup lagi pada ronde yang sama.
+3. Pencahayaan per kota (`src/scenes/cityLighting.js`): München golden hour + berkas cahaya, Frankfurt siang cerah + kilau matahari, Berlin senja bersalju, Hamburg kabut pelabuhan (dua lapis bergeser), Köln sunset + berkas cahaya. Gaslaterne baru (München/Berlin/Hamburg) dan lampu Frankfurt/Köln berpendar (glow berkedip halus).
+4. Reisepass (`client-play/passport.js`): stempel per kota di layar hasil akhir HP (animasi cap), tombol SIMPAN REISEPASS (share sheet di HP / unduh PNG 1080x1350). Stempel kota sebelumnya juga dicap di kartu kedatangan kota berikutnya. Layar hasil akhir 2 kolom di landscape.
+7. Ketahanan: mode hemat efek otomatis (`src/scenes/fxConfig.js`) untuk perangkat lemah / data saver / reduced-motion atau FPS rendah berkelanjutan (confetti, debu, kembang api dikurangi; kabut & berkas cahaya dimatikan). Banner koneksi putus / tersambung kembali di HP. Reconnect token-based (sudah ada) diverifikasi: refresh di tengah game kembali ke game.
