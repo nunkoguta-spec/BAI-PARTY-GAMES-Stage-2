@@ -110,7 +110,7 @@ export function playCityArrival(scene, stage, { index = 1, seasonLabel = "", acc
   const group = scene.add.container(0, 0).setScrollFactor(0).setDepth(260);
   const eyebrow = txt(scene, VIEW_W / 2, 98, `STAGE ${index}  •  ${seasonLabel}`.trim(), 7, accent, 3).setAlpha(0);
   const title = txt(scene, VIEW_W / 2, 126, "", 22, "#f7c83b", 5);
-  const rule = scene.add.rectangle(VIEW_W / 2, 146, 4, 2, 0xf7c83b).setScrollFactor(0);
+  const rule = scene.add.rectangle(VIEW_W / 2, 146, 220, 2, 0xf7c83b).setScrollFactor(0).setScale(0.02, 1);
   const greet = CITY_GREETING[stage.id];
   const german = txt(scene, VIEW_W / 2, 162, greet?.de || "", 9, "#ffffff", 3).setAlpha(0);
   const indo = getLang() === "de" ? null : txt(scene, VIEW_W / 2, 176, greet?.id || "", 6, "#c9d4ea", 2).setAlpha(0);
@@ -133,7 +133,7 @@ export function playCityArrival(scene, stage, { index = 1, seasonLabel = "", acc
     }
   });
   const typeMs = 120 + name.length * 70;
-  scene.tweens.add({ targets: rule, width: 220, duration: 420, delay: typeMs, ease: "Cubic.easeOut" });
+  scene.tweens.add({ targets: rule, scaleX: 1, duration: 420, delay: typeMs, ease: "Cubic.easeOut" });
   scene.tweens.add({ targets: [german, ...(indo ? [indo] : []), sub], alpha: 1, y: "-=3", duration: 320, delay: typeMs + 180, ease: "Quad.easeOut" });
 
   // Reisepass: stempel kota sebelumnya "dicap" di sudut kartu
@@ -202,7 +202,7 @@ export function victoryBurst(scene, x, y) {
 }
 
 /** Cinematic podium with the real avatars, rising pedestals, fireworks and a certificate. */
-export function playPodium(scene, leaderboard = [], cloneAvatar = null) {
+export function playPodium(scene, leaderboard = [], cloneAvatar = null, reason = "") {
   if (!alive(scene)) return null;
   const sorted = [...leaderboard].sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0)).slice(0, 3);
   const root = scene.add.container(0, 0).setScrollFactor(0).setDepth(300);
@@ -212,7 +212,15 @@ export function playPodium(scene, leaderboard = [], cloneAvatar = null) {
   root.add(veil);
 
   const title = txt(scene, 280, 20, "★ HASIL AKHIR ★", 12, "#f7c83b", 4).setAlpha(0);
-  const sub = txt(scene, 280, 38, "KÖLN · ZIEL ERREICHT", 6, "#c9d4ea", 2).setAlpha(0);
+  // The subtitle must reflect WHY the session ended. It used to always read "KÖLN · ZIEL ERREICHT",
+  // which made a timeout in Hamburg look like the game skipped stage 5.
+  const reasonText = {
+    finish: "KÖLN · ZIEL ERREICHT",
+    "finish-grace": "KÖLN · ZIEL ERREICHT",
+    timeout: "WAKTU HABIS",
+    host: "SESI DIAKHIRI HOST"
+  }[reason] || "SESI SELESAI";
+  const sub = txt(scene, 280, 38, reasonText, 6, "#c9d4ea", 2).setAlpha(0);
   root.add([title, sub]);
   scene.tweens.add({ targets: [title, sub], alpha: 1, duration: 400, delay: 300 });
 

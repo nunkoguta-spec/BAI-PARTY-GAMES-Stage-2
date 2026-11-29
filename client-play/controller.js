@@ -12,7 +12,8 @@ import { loadPlayerSession, savePlayerSession, clearPlayerSession } from "../src
 // =====================================================
 
 const serverUrl = import.meta.env.VITE_SERVER_URL
-  || (location.port === "3001" ? location.origin : "");
+  || (location.port === "3001" ? location.origin
+    : (location.port === "4173" ? `${location.protocol}//${location.hostname}:3001` : ""));
 const socket = io(serverUrl, {
   autoConnect: true,
   reconnection: true,
@@ -1574,13 +1575,17 @@ function renderPlayerDrawer(players = []) {
   }
   if (!container) return;
   container.replaceChildren();
+  const medals = ["🥇", "🥈", "🥉"];
+  const cityCodes = ["MÜN", "FRA", "BER", "HAM", "KÖL"];
   sorted.forEach((p, idx) => {
     const row = document.createElement("div");
     row.className = `pixel-player-row ${p.playerId === socket.id ? "pixel-row-highlight" : ""}`;
     const rank = document.createElement("span");
-    const finishTag = p.finishedAt ? " 🏁" : "";
-    rank.textContent = `${idx === 0 ? "👑 " : ""}${idx + 1}. ${p.name || "Player"}${finishTag}`;
+    const medal = idx < 3 ? `${medals[idx]} ` : `${idx + 1}. `;
+    const cityTag = p.finishedAt ? "🏁" : (cityCodes[Number(p.stageIndex) || 0] || "MÜN");
+    rank.textContent = `${medal}${String(p.name || "Player").slice(0, 11)} · ${cityTag}`;
     const pts = document.createElement("span");
+    pts.className = "drawer-pts";
     pts.textContent = `${Number(p.score) || 0} PTS`;
     row.append(rank, pts);
     container.appendChild(row);
@@ -1774,6 +1779,7 @@ socket.on("room:status", ({ status, endsAt, startedAt, remainingMs, leaderboard,
 
 socket.on("tv:leaderboard", (players) => {
   if (!Array.isArray(players)) return;
+  renderPlayerDrawer(players);
   const ranked = [...players].sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
   const mine = ranked.find(player => player.playerId === socket.id);
   if (mine) {
@@ -1891,3 +1897,73 @@ if (window.visualViewport) {
 }
 
 console.log("[CLIENT] Controller berhasil dimuat.");
+
+
+// =====================================================
+// DEV SHORTCUT — aktif hanya dengan ?dev=1 di URL HP (dan server dijalankan lewat START-BAI-DEV.bat).
+//   Tombol/hotkey  K : lewati soal / boss di stage ini (musuh langsung kalah)
+//                  N : lewati soal + teleport ke depan Bahnhof (tinggal jalan ke kanan naik kereta)
+// =====================================================
+(() => {
+  // Hanya aktif kalau link HP memakai &dev=1. Tidak disimpan, dan sisa pengaturan lama dihapus.
+  try { sessionStorage.removeItem("baiDev"); } catch {}
+  const devOn = startupParams.get("dev") === "1";
+  if (!devOn) return;
+
+  const bar = document.createElement("div");
+  bar.id = "devShortcutBar";
+  bar.style.cssText = "position:fixed;left:50%;bottom:max(6px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2147483647;display:flex;gap:10px;font:bold 12px monospace;pointer-events:auto;touch-action:manipulation;";
+  const toast = document.createElement("div");
+  toast.style.cssText = "position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:2147483647;pointer-events:none;background:#101c2b;color:#fff4d6;border:2px solid #f7c83b;padding:4px 8px;font:bold 10px monospace;display:none;";
+  const say = (msg) => { toast.textContent = msg; toast.style.display = "block"; clearTimeout(say.t); say.t = setTimeout(() => { toast.style.display = "none"; }, 2200); };
+
+  const skipBattle = () => new Promise((resolve) => {
+    if (!roomCode) { say("DEV: belum masuk room"); resolve(false); return; }
+    socket.emit("dev:skip-battle", { roomCode, dev: true }, (res) => {
+      if (!res?.ok) { say("DEV: " + (res?.error || "gagal")); resolve(false); return; }
+      try { if (battleOpen) closeBattle(); } catch {}
+      phoneScene?.setBattleState?.(res);
+      phoneScene?.markEnemyDefeated?.(true);
+      say(res.skipped ? "DEV: soal/boss dilewati ✔" : "DEV: stage ini tanpa musuh");
+      resolve(true);
+    });
+  });
+
+  const gotoStation = async () => {
+    if (!(await skipBattle()) || !phoneScene?.player?.body) return;
+    const x = phoneScene.stageEndX - 260;
+    phoneScene.player.setX(x);
+    phoneScene.player.body.reset(x, 208);
+    say("DEV: jalan ke kanan → naik kereta 🚆");
+  };
+
+  const mk = (label, fn) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.style.cssText = "background:#f7c83b;border:2px solid #000;padding:10px 14px;min-height:44px;font:inherit;color:#171324;cursor:pointer;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;";
+    let last = 0;
+    const fire = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const now = Date.now();
+      if (now - last < 400) return; // pointerup + touchend + click cuma dihitung sekali
+      last = now;
+      fn();
+    };
+    // Layar game memakai touch-action:none + handler sentuh sendiri, jadi 'click' saja kadang tidak sampai.
+    for (const type of ["pointerup", "touchend", "click"]) b.addEventListener(type, fire);
+    for (const type of ["pointerdown", "touchstart", "mousedown"]) b.addEventListener(type, (e) => e.stopPropagation());
+    bar.appendChild(b);
+  };
+  mk("⏭ SKIP SOAL (K)", skipBattle);
+  mk("🚆 KE BAHNHOF (N)", gotoStation);
+  document.body.append(bar, toast);
+
+  window.addEventListener("keydown", (e) => {
+    if (e.target?.tagName === "INPUT" || e.target?.tagName === "TEXTAREA") return;
+    if (e.key === "k" || e.key === "K") skipBattle();
+    if (e.key === "n" || e.key === "N") gotoStation();
+  });
+  console.info("[DEV] Shortcut aktif: K = skip soal, N = ke Bahnhof");
+})();

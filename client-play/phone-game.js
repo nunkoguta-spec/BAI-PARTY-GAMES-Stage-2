@@ -192,9 +192,9 @@ export function createPhoneGame({
       syncServerClock(socket);
       this._clockTimer = setInterval(() => syncServerClock(socket, 2), 30000);
 
-      const handleGameEnded = ({ leaderboard } = {}) => {
+      const handleGameEnded = ({ leaderboard, reason } = {}) => {
         if (Array.isArray(leaderboard)) {
-          this.showPodium?.(leaderboard);
+          this.showPodium?.(leaderboard, reason);
         }
       };
       socket.on("game:ended", handleGameEnded);

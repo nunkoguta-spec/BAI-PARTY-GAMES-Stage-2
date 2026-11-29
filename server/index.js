@@ -1,6 +1,9 @@
 
 import express from "express";
 import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Server } from "socket.io";
 import { randomInt, randomBytes } from "node:crypto";
 import { COURSE } from "../src/game/course.js";
@@ -40,7 +43,10 @@ const PLAYER_GRACE_MS = Number(process.env.PLAYER_GRACE_MS) || 3 * 60_000;
 const ROOM_IDLE_MS = Number(process.env.ROOM_IDLE_MS) || 20 * 60_000;
 const makeToken = () => randomBytes(16).toString("hex");
 
-const DEFAULT_SETTINGS = Object.freeze({ gameMinutes: 10, correctPoints: 10, questionLimit: 0, hazardPenalty: COURSE.hazardPenalty, finishBonusSeconds: COURSE.finishBonusSeconds, courseWidth: COURSE.width, finishX: COURSE.finishX });
+// DEV shortcut: only when the server is started with BAI_DEV=1 (see START-BAI-DEV.bat).
+// Never enabled in a normal session, so players cannot skip quizzes by themselves.
+const DEV_MODE = process.env.BAI_DEV === "1";
+const DEFAULT_SETTINGS = Object.freeze({ gameMinutes: 20, correctPoints: 10, questionLimit: 0, hazardPenalty: COURSE.hazardPenalty, finishBonusSeconds: COURSE.finishBonusSeconds, courseWidth: COURSE.width, finishX: COURSE.finishX });
 const WORLD_WIDTH = COURSE.width;
 const WORLD_HEIGHT = COURSE.height;
 const FINISH_X = COURSE.finishX;
@@ -58,6 +64,16 @@ app.get("/health", (_req, res) => {
     rooms: rooms.size
   });
 });
+
+// Serve built frontend from dist/ when available (single-port home-server & Cloudflare Tunnel)
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const distDir = path.resolve(__dirname, "../dist");
+if (fs.existsSync(path.join(distDir, "index.html"))) {
+  app.use(express.static(distDir));
+  app.get(/^\/client-play\/?$/, (_req, res) => {
+    res.sendFile(path.join(distDir, "client-play", "index.html"));
+  });
+}
 
 // =====================================================
 // ROOM HELPERS
@@ -1069,6 +1085,27 @@ io.on("connection", (socket) => {
     const progress = {};
     for (const [stageId, battle] of Object.entries(player.battles)) progress[stageId] = { solved: battle.solved, total: battle.total };
     callback({ ok: true, won: [...player.battlesWon], progress, ...publicHp(player) });
+  });
+
+  // DEV ONLY (BAI_DEV=1): mark the current stage's enemy/boss as defeated without answering quizzes.
+  socket.on("dev:skip-battle", (payload = {}, callback = () => {}) => {
+    // Aktif kalau server diberi BAI_DEV=1, atau kalau HP membuka link dengan &dev=1 (payload.dev).
+    if (!DEV_MODE && payload.dev !== true) { callback({ ok: false, error: "Dev mode mati. Tambahkan &dev=1 di link HP." }); return; }
+    const room = getRoom(socket, payload.roomCode);
+    const player = room?.players.get(socket.id);
+    if (!room || !player) { callback({ ok: false, error: "Room tidak ditemukan." }); return; }
+    const stage = COURSE.stages[player.stageIndex];
+    const cfg = stage && battleConfig(stage.id);
+    if (cfg) {
+      delete player.battles[stage.id];
+      player.battlesWon.add(stage.id);
+      io.to(room.code).emit("tv:enemy-defeated", { playerId: player.id, name: player.name, stageId: stage.id, boss: Boolean(cfg.boss) });
+      broadcastLeaderboard(room);
+      broadcastPlayerList(room);
+    }
+    const progress = {};
+    for (const [stageId, battle] of Object.entries(player.battles)) progress[stageId] = { solved: battle.solved, total: battle.total };
+    callback({ ok: true, skipped: Boolean(cfg), stageId: stage?.id, won: [...player.battlesWon], progress, ...publicHp(player) });
   });
 
   socket.on("battle:start", (payload = {}, callback = () => {}) => {

@@ -20,7 +20,7 @@ try {
   results.noQuestionBoxes = !ja.questionBoxes || ja.questionBoxes.length === 0;
   results.battleRejectedBeforeStart = (await ack(a, "battle:start", { roomCode })).ok === false;
   const st = await ack(host, "room:start", { roomCode, hostToken });
-  results.defaultTenMinutes = Math.abs((st.endsAt - st.startedAt) - 10 * 60_000) < 50;
+  results.defaultTenMinutes = Math.abs((st.endsAt - st.startedAt) - 20 * 60_000) < 50; // key name kept; default is now 20 min
   // A selesai lalu keluar; B selesai -> sesi TIDAK boleh berakhir karena C masih main
   let ended = false; c.on("game:ended", () => { ended = true; });
   a.emit("player:stage", { roomCode, stageIndex: 4, x: 11000, y: 208, teleport: true }); await wait(100);
